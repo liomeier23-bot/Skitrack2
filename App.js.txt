@@ -1,0 +1,107 @@
+let map, polyline;
+let watchId;
+let points = [];
+
+map = L.map('map').setView([46.8, 8.3], 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap'
+}).addTo(map);
+
+polyline = L.polyline([], { weight: 4 }).addTo(map);
+
+function startTracking() {
+  points = [];
+  polyline.setLatLngs([]);
+
+  watchId = navigator.geolocation.watchPosition(pos => {
+    const p = {
+      lat: pos.coords.latitude,
+      lon: pos.coords.longitude,
+      alt: pos.coords.altitude || 0,
+      speed: pos.coords.speed || 0
+    };
+    points.push(p);
+
+    polyline.addLatLng([p.lat, p.lon]);
+    map.setView([p.lat, p.lon], 15);
+
+    updateStats();
+  }, err => alert(err.message), {
+    enableHighAccuracy: true
+  });
+}
+
+function stopTracking() {
+  navigator.geolocation.clearWatch(watchId);
+}
+
+function updateStats() {
+  let vertical = 0;
+  let distance = 0;
+  let maxSpeed = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    vertical += Math.max(0, points[i].alt - points[i-1].alt);
+    maxSpeed = Math.max(maxSpeed, points[i].speed);
+  }
+
+  document.getElementById("stats").innerText =
+`⬆️ Höhenmeter: ${Math.round(vertical)} m
+🏎️ Top Speed: ${Math.round(maxSpeed * 3.6)} km/h
+📍 Punkte: ${points.length}`;
+}
+
+function exportNFT() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 600;
+  canvas.height = 600;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#0a84ff";
+  ctx.fillRect(0,0,600,600);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "28px system-ui";
+  ctx.fillText("SkiTrack Alpine", 170, 50);
+  ctx.font = "22px system-ui";
+  ctx.fillText("Skitag NFT", 230, 90);
+
+  let vertical = 0;
+  for (let i = 1; i < points.length; i++) {
+    vertical += Math.max(0, points[i].alt - points[i-1].alt);
+  }
+
+  ctx.fillText(`Höhenmeter: ${Math.round(vertical)} m`, 160, 180);
+  ctx.fillText(`Punkte: ${points.length}`, 210, 220);
+
+  canvas.toBlob(blob => {
+    const imgURL = URL.createObjectURL(blob);
+
+    const metadata = {
+      name: "Ski Day – Alpine",
+      description: "Getrackter Skitag",
+      image: "local-image.png",
+      attributes: [
+        { trait_type: "Vertical", value: Math.round(vertical) },
+        { trait_type: "Points", value: points.length }
+      ]
+    };
+
+    download(JSON.stringify(metadata, null, 2), "metadata.json");
+    downloadBlob(blob, "nft.png");
+  });
+}
+
+function download(text, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+  a.download = filename;
+  a.click();
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
